@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ローグライクダンジョン</title>
+
+<style>
+
+body{
+margin:0;
+background:#111;
+color:white;
+font-family:monospace;
+text-align:center;
+}
+
+canvas{
+border:3px solid #444;
+margin-top:10px;
+background:black;
+}
+
+#ui{
+margin-top:10px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h2>ローグライクダンジョン</h2>
+<p>矢印キーで移動 / 敵にぶつかると攻撃</p>
+
+<canvas id="game" width="640" height="640"></canvas>
+
+<div id="ui">
+HP <span id="hp"></span>
+階層 <span id="floor"></span>
+仲間 <span id="party"></span>
+<br>
+<span id="log"></span>
+</div>
+
+<script>
+
+const TILE=32
+const MAP=20
+
+const canvas=document.getElementById("game")
+const ctx=canvas.getContext("2d")
+
+function rand(n){return Math.floor(Math.random()*n)}
+
+let map=[]
+let enemies=[]
+let items=[]
+let friends=[]
+let stairs
+
+let floor=1
+
+let player={
+x:10,
+y:10,
+hp:40,
+party:0
+}
+
+function log(t){
+document.getElementById("log").textContent=t
+}
+
+function generate(){
+
+map=[]
+enemies=[]
+items=[]
+friends=[]
+
+for(let y=0;y<MAP;y++){
+map[y]=[]
+for(let x=0;x<MAP;x++){
+map[y][x]=1
+}
+}
+
+for(let r=0;r<6;r++){
+
+let w=4+rand(4)
+let h=4+rand(4)
+
+let x=rand(MAP-w-1)
+let y=rand(MAP-h-1)
+
+for(let iy=0;iy<h;iy++){
+for(let ix=0;ix<w;ix++){
+map[y+iy][x+ix]=0
+}
+}
+
+}
+
+player.x=rand(MAP)
+player.y=rand(MAP)
+
+for(let i=0;i<6;i++){
+
+enemies.push({
+x:rand(MAP),
+y:rand(MAP),
+hp:6
+})
+
+}
+
+for(let i=0;i<4;i++){
+
+items.push({
+x:rand(MAP),
+y:rand(MAP),
+type:"potion"
+})
+
+}
+
+for(let i=0;i<2;i++){
+
+friends.push({
+x:rand(MAP),
+y:rand(MAP)
+})
+
+}
+
+stairs={
+x:rand(MAP),
+y:rand(MAP)
+}
+
+}
+
+function passable(x,y){
+
+if(x<0||y<0||x>=MAP||y>=MAP) return false
+
+return map[y][x]==0
+
+}
+
+function move(dx,dy){
+
+let nx=player.x+dx
+let ny=player.y+dy
+
+if(!passable(nx,ny)) return
+
+for(let e of enemies){
+
+if(e.x==nx && e.y==ny){
+
+e.hp-=2+player.party
+player.hp-=1
+
+log("攻撃！")
+
+if(e.hp<=0){
+enemies.splice(enemies.indexOf(e),1)
+log("敵を倒した")
+}
+
+updateUI()
+
+return
+
+}
+
+}
+
+player.x=nx
+player.y=ny
+
+pickup()
+
+enemyTurn()
+
+checkStairs()
+
+updateUI()
+
+}
+
+function pickup(){
+
+for(let i=items.length-1;i>=0;i--){
+
+let it=items[i]
+
+if(it.x==player.x && it.y==player.y){
+
+if(it.type=="potion"){
+player.hp+=5
+log("回復した")
+}
+
+items.splice(i,1)
+
+}
+
+}
+
+for(let i=friends.length-1;i>=0;i--){
+
+let f=friends[i]
+
+if(f.x==player.x && f.y==player.y){
+
+player.party++
+friends.splice(i,1)
+
+log("仲間になった")
+
+}
+
+}
+
+}
+
+function checkStairs(){
+
+if(player.x==stairs.x && player.y==stairs.y){
+
+floor++
+
+generate()
+
+log("次の階へ")
+
+}
+
+}
+
+function enemyTurn(){
+
+for(let e of enemies){
+
+let dx=Math.sign(player.x-e.x)
+let dy=Math.sign(player.y-e.y)
+
+let nx=e.x+dx
+let ny=e.y+dy
+
+if(passable(nx,ny)){
+e.x=nx
+e.y=ny
+}
+
+if(e.x==player.x && e.y==player.y){
+player.hp-=1
+}
+
+}
+
+}
+
+function updateUI(){
+
+document.getElementById("hp").textContent=player.hp
+document.getElementById("floor").textContent=floor
+document.getElementById("party").textContent=player.party
+
+if(player.hp<=0){
+alert("ゲームオーバー")
+location.reload()
+}
+
+}
+
+document.addEventListener("keydown",e=>{
+
+if(e.key=="ArrowUp")move(0,-1)
+if(e.key=="ArrowDown")move(0,1)
+if(e.key=="ArrowLeft")move(-1,0)
+if(e.key=="ArrowRight")move(1,0)
+
+})
+
+function draw(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height)
+
+for(let y=0;y<MAP;y++){
+for(let x=0;x<MAP;x++){
+
+if(map[y][x]==1){
+
+ctx.fillStyle="#333"
+
+}else{
+
+ctx.fillStyle="#111"
+
+}
+
+ctx.fillRect(x*TILE,y*TILE,TILE,TILE)
+
+}
+}
+
+ctx.fillStyle="purple"
+ctx.fillRect(stairs.x*TILE,stairs.y*TILE,TILE,TILE)
+
+ctx.fillStyle="green"
+ctx.fillRect(player.x*TILE,player.y*TILE,TILE,TILE)
+
+ctx.fillStyle="red"
+
+for(let e of enemies){
+
+ctx.fillRect(e.x*TILE,e.y*TILE,TILE,TILE)
+
+}
+
+ctx.fillStyle="cyan"
+
+for(let f of friends){
+
+ctx.fillRect(f.x*TILE,f.y*TILE,TILE,TILE)
+
+}
+
+ctx.fillStyle="yellow"
+
+for(let it of items){
+
+ctx.fillRect(it.x*TILE,it.y*TILE,TILE,TILE)
+
+}
+
+requestAnimationFrame(draw)
+
+}
+
+generate()
+updateUI()
+draw()
+
+</script>
+
+</body>
+</html>
